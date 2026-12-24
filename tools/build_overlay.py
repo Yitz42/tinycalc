@@ -28,10 +28,14 @@ def toolchain():
     d = os.environ.get("ARM_GCC_BIN")
     if d:
         return d
-    sdk = os.path.expanduser("~/Library/Application Support/Pebble SDK/SDKs")
-    for c in sorted(glob.glob(os.path.join(sdk, "*", "toolchain", "arm-none-eabi", "bin")), reverse=True):
-        if os.path.exists(os.path.join(c, "arm-none-eabi-gcc")):
-            return c
+    for sdk in (
+        os.path.expanduser("~/.local/share/pebble-sdk/SDKs"),
+        os.path.expanduser("~/.pebble-sdk/SDKs"),
+        os.path.expanduser("~/Library/Application Support/Pebble SDK/SDKs"),
+    ):
+        for c in sorted(glob.glob(os.path.join(sdk, "*", "toolchain", "arm-none-eabi", "bin")), reverse=True):
+            if os.path.exists(os.path.join(c, "arm-none-eabi-gcc")):
+                return c
     sys.exit("Can't find arm-none-eabi-gcc: set ARM_GCC_BIN to its folder")
 
 
