@@ -11,11 +11,28 @@
 #include "sheet.h"
 #include "tools.h"
 
+#ifdef PBL_ROUND
+#define SCR_W   260
+#define SCR_H   260
+#define PANEL_X 42
+#define PANEL_Y 22
+#define PANEL_H 60
+#define KEY_X   26
+#define KEY_Y   84
+#define ROW_H   38
+#define COL_W   52
+#else
 #define SCR_W   200
-#define PANEL_H 62
+#define SCR_H   228
+#define PANEL_X 2
+#define PANEL_Y 2
+#define PANEL_H 60
+#define KEY_X   0
 #define KEY_Y   64
 #define ROW_H   41
 #define COL_W   50
+#endif
+#define PANEL_W (SCR_W - 2 * PANEL_X)
 #define N_PAGES 5
 // Pages 0 and 1 (numbers, functions) swipe left/right. Below them: the solver
 // keys (page 2, swipe up from 123) and more functions (page 3, swipe up from
@@ -182,7 +199,7 @@ static void key_colors(const KeyDef *k, bool pressed, GColor *bg, GColor *fg) {
 
 static GRect slot_rect(int slot, int span) {
   int r = slot / 4, c = slot % 4;
-  return GRect(c * COL_W + 2, KEY_Y + r * ROW_H + 2, span * COL_W - 4, ROW_H - 4);
+  return GRect(KEY_X + c * COL_W + 2, KEY_Y + r * ROW_H + 2, span * COL_W - 4, ROW_H - 4);
 }
 
 static int slot_owner(int page, int slot) {  // slot covered by a spanning key -> its first slot
@@ -201,8 +218,8 @@ static bool in_rect(GRect r, int x, int y) {
 }
 
 static int hit_test(int x, int y) {
-  if (y < KEY_Y || x < 0 || x >= SCR_W) return -1;
-  int r = (y - KEY_Y) / ROW_H, c = x / COL_W;
+  if (y < KEY_Y || x < KEY_X || x >= KEY_X + 4 * COL_W) return -1;
+  int r = (y - KEY_Y) / ROW_H, c = (x - KEY_X) / COL_W;
   if (r > 3 || c > 3) return -1;
   return slot_owner(s_page, r * 4 + c);
 }
@@ -580,17 +597,18 @@ static void carets(GContext *ctx, GRect r) {
 }
 
 static void draw_panel(GContext *ctx) {
-  GRect panel = GRect(2, 2, SCR_W - 4, PANEL_H - 2);
+  GRect panel = GRect(PANEL_X, PANEL_Y, PANEL_W, PANEL_H);
   graphics_context_set_fill_color(ctx, GColorPastelYellow);
   graphics_fill_rect(ctx, panel, 7, GCornersAll);
 
   // small line (top) and big line (bottom); their split depends on what's shown
-  GRect SR = GRect(8, 3, SCR_W - 16, 18), BR = GRect(8, 21, SCR_W - 16, 36);
-  const GRect NUM = GRect(8, 27, SCR_W - 16, 34);    // an answer in big digits
-  if (s_calc.mode == MODE_RESULT || s_calc.mode == MODE_ERROR) SR = GRect(8, 2, SCR_W - 16, 27);
-  if (s_calc.mode == MODE_EQ2) { SR = GRect(8, 2, SCR_W - 16, 22); BR = GRect(8, 24, SCR_W - 16, 33); }
-  if (s_calc.mode == MODE_LIM) { SR = GRect(8, 2, SCR_W - 16, 32); BR = GRect(8, 33, SCR_W - 16, 25); }
-  if (s_calc.mode == MODE_EDIT && !nav()) BR = GRect(8, 4, SCR_W - 16, 53);   // the whole panel, cursor or not
+  int px = PANEL_X + 6, pw_in = PANEL_W - 12, py = PANEL_Y - 2;
+  GRect SR = GRect(px, py + 3, pw_in, 18), BR = GRect(px, py + 21, pw_in, 36);
+  const GRect NUM = GRect(px, py + 27, pw_in, 34);    // an answer in big digits
+  if (s_calc.mode == MODE_RESULT || s_calc.mode == MODE_ERROR) SR = GRect(px, py + 2, pw_in, 27);
+  if (s_calc.mode == MODE_EQ2) { SR = GRect(px, py + 2, pw_in, 22); BR = GRect(px, py + 24, pw_in, 33); }
+  if (s_calc.mode == MODE_LIM) { SR = GRect(px, py + 2, pw_in, 32); BR = GRect(px, py + 33, pw_in, 25); }
+  if (s_calc.mode == MODE_EDIT && !nav()) BR = GRect(px, py + 4, pw_in, 53);   // the whole panel, cursor or not
   GColor dim = GColorDarkGray, ink = GColorBlack;
   if (!s_calc.v.deg || calc_fmt != FMT_NORM) {      // RAD, and the number format if not normal
     static char ind[12];
@@ -601,7 +619,7 @@ static void draw_panel(GContext *ctx) {
     if (calc_fmt != FMT_NORM) ind[o++] = (char)('0' + calc_fmt_digits);
     ind[o] = 0;
     graphics_context_set_text_color(ctx, dim);
-    graphics_draw_text(ctx, ind, s_f14, GRect(8, 3, 70, 16), GTextOverflowModeFill, GTextAlignmentLeft, NULL);
+    graphics_draw_text(ctx, ind, s_f14, GRect(px, py + 3, 70, 16), GTextOverflowModeFill, GTextAlignmentLeft, NULL);
   }
   calc_display(&s_calc, s_small, LINE_LEN, s_big, LINE_LEN);
   GFont bf[] = { s_f28b, s_f24b, s_f18b };
@@ -657,9 +675,9 @@ static void draw_panel(GContext *ctx) {
     case MODE_LIM: {                                 // "from =" then what's typed
       static const char *P[3] = { "from =", "to =", "at x =" };
       graphics_context_set_text_color(ctx, dim);
-      graphics_draw_text(ctx, P[s_calc.step], s_f18b, GRect(8, 35, 70, 22), GTextOverflowModeFill, GTextAlignmentLeft, NULL);
+      graphics_draw_text(ctx, P[s_calc.step], s_f18b, GRect(px, py + 35, 70, 22), GTextOverflowModeFill, GTextAlignmentLeft, NULL);
       int pw = text_w(P[s_calc.step], s_f18b) + 6;
-      GRect r = GRect(8 + pw, BR.origin.y, BR.size.w - pw, BR.size.h);
+      GRect r = GRect(px + pw, BR.origin.y, BR.size.w - pw, BR.size.h);
       if (s_calc.expr.n || cur != CALC_CUR_END) {
         int n = tok_append(0, &s_calc.expr, cur);
         math_fit(ctx, s_ptok, n, WRAP_NONE, NULL, NULL, r, 0, NULL, ink, false);
@@ -683,7 +701,7 @@ static void draw_panel(GContext *ctx) {
         n = tok_append(0, &s_calc.expr, CALC_CUR_END);
         // shrinks to fit; if it's still too wide its start runs off the left
         // (pull down for the formula view to see all of it)
-        math_fit(ctx, s_ptok, n, WRAP_NONE, NULL, NULL, GRect(8, 27, SCR_W - 16, 31), 0,
+        math_fit(ctx, s_ptok, n, WRAP_NONE, NULL, NULL, GRect(px, py + 27, pw_in, 31), 0,
                  s_calc.sym == SYM_INT ? "+C" : NULL, ink, false);
         break;
       }
@@ -706,19 +724,19 @@ static void draw_panel(GContext *ctx) {
 
   if (s_calc.pend) {                                 // STO / RCL waiting for x or y
     graphics_context_set_fill_color(ctx, GColorPastelYellow);
-    graphics_fill_rect(ctx, GRect(8, 3, SCR_W - 16, 18), 0, GCornerNone);
+    graphics_fill_rect(ctx, GRect(px, py + 3, pw_in, 18), 0, GCornerNone);
     graphics_context_set_text_color(ctx, GColorDarkCandyAppleRed);
     graphics_draw_text(ctx, s_calc.pend == K_STOX ? "STO to: x, y or MEM" : "RCL: x, y or MEM", s_f14,
-                       GRect(8, 3, SCR_W - 16, 16), GTextOverflowModeFill, GTextAlignmentRight, NULL);
+                       GRect(px, py + 3, pw_in, 16), GTextOverflowModeFill, GTextAlignmentRight, NULL);
   }
 
   // grab bar: hints that the panel pulls down into the formula sheet
   graphics_context_set_fill_color(ctx, GColorLightGray);
-  graphics_fill_rect(ctx, GRect(SCR_W / 2 - 12, 58, 24, 2), 1, GCornersAll);
+  graphics_fill_rect(ctx, GRect(SCR_W / 2 - 12, py + 58, 24, 2), 1, GCornersAll);
 }
 
-#define SHEET_CLOSED (-228)
-#define SOL_CLOSED   228
+#define SHEET_CLOSED (-SCR_H)
+#define SOL_CLOSED   SCR_H
 static int s_sheet_y = SHEET_CLOSED;      // formula sheet top edge; 0 = fully open
 static int s_sol_y = SOL_CLOSED;          // solver sheet top edge; 0 = fully open
 #define SOLVER_PAGE 2
@@ -741,7 +759,7 @@ static void update_proc(Layer *layer, GContext *ctx) {
     if (s_page < N_KEYPADS || s_page == MORE_PAGE) {
       // grab bar at the bottom edge: pull up for the solver keys (from MORE: the tools)
       graphics_context_set_fill_color(ctx, GColorJaegerGreen);
-      graphics_fill_rect(ctx, GRect(SCR_W / 2 - 12, 226, 24, 2), 0, GCornerNone);
+      graphics_fill_rect(ctx, GRect(SCR_W / 2 - 12, KEY_Y + 4 * ROW_H + 1, 24, 2), 0, GCornerNone);
     }
   }
   draw_sheet(ctx);
@@ -1600,9 +1618,32 @@ static void draw_solver(GContext *ctx) {
 // A full-screen list over the calculator, opened instantly: the last answers.
 // Tap one (or Up/Down + Select) to bring it back. Back closes it.
 
+#ifdef PBL_ROUND
+#define MENU_Y   44
+#else
 #define MENU_Y   24
+#endif
 #define HROW_H   50
 #define HROWS    4
+
+#ifdef PBL_ROUND
+static int isqrt_i(int n) {
+  if (n <= 0) return 0;
+  int x = n, y = (x + 1) / 2;
+  while (y < x) { x = y; y = (x + n / x) / 2; }
+  return x;
+}
+static int round_inset(int y, int h) {
+  int r = SCR_W / 2 - 4;                  // 4px bezel margin
+  int dy1 = y - SCR_H / 2, dy2 = y + h - SCR_H / 2;
+  int dy = abs(dy1) > abs(dy2) ? abs(dy1) : abs(dy2);
+  if (dy >= r) return SCR_W / 2 - 20;
+  int half = isqrt_i(r * r - dy * dy);
+  return SCR_W / 2 - half;
+}
+#else
+static int round_inset(int y, int h) { (void)y; (void)h; return 4; }
+#endif
 
 static int s_msel, s_mtop;
 
@@ -1674,13 +1715,20 @@ static void draw_tools(GContext *ctx) {
   static const char *H[TL_COUNT] = { "tap: use / STO / RCL", "tap to add or use", "converts Ans", "tap to insert",
                                      "Ans, or insert", "tap to insert" };
   bool group = s_tio.cat >= 0;
+#ifdef PBL_ROUND
+  int hy = 20, hins = round_inset(hy, 18);
+  sol_text(ctx, group ? s_tio.title : T[s_tlist], s_f14, GRect(hins, hy, SCR_W - 2 * hins, 16), GTextAlignmentCenter, GColorMalachite);
+  (void)H;
+#else
   sol_text(ctx, group ? s_tio.title : T[s_tlist], s_f14, GRect(8, 4, 120, 16), GTextAlignmentLeft, GColorMalachite);
   if (!group) sol_text(ctx, H[s_tlist], s_f14, GRect(70, 4, 122, 16), GTextAlignmentRight, GColorLightGray);
+#endif
   int n = menu_count();
   for (int k = 0; k < TROWS; k++) {
     int i = s_mtop + k;
     if (i >= n) break;
-    GRect r = GRect(4, MENU_Y + k * TROW_H, SCR_W - 8, TROW_H - 3);
+    int ry = MENU_Y + k * TROW_H, ins = round_inset(ry, TROW_H - 3);
+    GRect r = GRect(ins, ry, SCR_W - 2 * ins, TROW_H - 3);
     bool sel = i == s_pressed || ((nav() || s_mkeys) && i == s_msel);
     graphics_context_set_fill_color(ctx, sel ? GColorJaegerGreen : GColorDukeBlue);
     graphics_fill_rect(ctx, r, 6, GCornersAll);
@@ -1749,19 +1797,25 @@ static void tools_key(int code) {
 
 static void draw_menu(GContext *ctx) {
   graphics_context_set_fill_color(ctx, GColorOxfordBlue);
-  graphics_fill_rect(ctx, GRect(0, 0, SCR_W, 228), 0, GCornerNone);
+  graphics_fill_rect(ctx, GRect(0, 0, SCR_W, SCR_H), 0, GCornerNone);
   if (s_menu == MENU_TOOLS) { draw_tools(ctx); return; }
+#ifdef PBL_ROUND
+  int hy = 20, hins = round_inset(hy, 18);
+  sol_text(ctx, "HISTORY", s_f14, GRect(hins, hy, SCR_W - 2 * hins, 16), GTextAlignmentCenter, GColorMalachite);
+#else
   sol_text(ctx, "HISTORY", s_f14, GRect(8, 4, 100, 16), GTextAlignmentLeft, GColorMalachite);
   sol_text(ctx, "tap to reuse", s_f14, GRect(96, 4, 96, 16), GTextAlignmentRight, GColorLightGray);
+#endif
   if (!s_nhist) {
-    sol_text(ctx, "No answers yet", s_f18b, GRect(0, 90, SCR_W, 24), GTextAlignmentCenter, GColorLightGray);
-    sol_text(ctx, "Answers show up here", s_f14, GRect(0, 114, SCR_W, 18), GTextAlignmentCenter, GColorDarkGray);
+    sol_text(ctx, "No answers yet", s_f18b, GRect(0, SCR_H / 2 - 24, SCR_W, 24), GTextAlignmentCenter, GColorLightGray);
+    sol_text(ctx, "Answers show up here", s_f14, GRect(0, SCR_H / 2, SCR_W, 18), GTextAlignmentCenter, GColorDarkGray);
     return;
   }
   for (int k = 0; k < HROWS; k++) {
     int i = s_mtop + k;
     if (i >= s_nhist) break;
-    GRect r = GRect(4, MENU_Y + k * HROW_H, SCR_W - 8, HROW_H - 3);
+    int ry = MENU_Y + k * HROW_H, ins = round_inset(ry, HROW_H - 3);
+    GRect r = GRect(ins, ry, SCR_W - 2 * ins, HROW_H - 3);
     bool sel = i == s_pressed || ((nav() || s_mkeys) && i == s_msel);
     graphics_context_set_fill_color(ctx, sel ? GColorJaegerGreen : GColorDukeBlue);
     graphics_fill_rect(ctx, r, 6, GCornersAll);
@@ -1994,7 +2048,7 @@ static void touch_handler(const TouchEvent *e, void *ctx) {
         s_down = hit_test(x, y);
         s_pressed = s_down;
         hold_cancel();
-        if (y < PANEL_H && s_down < 0) s_hold_timer = app_timer_register(HOLD_MS, hold_cb, NULL);
+        if (y < PANEL_Y + PANEL_H && s_down < 0) s_hold_timer = app_timer_register(HOLD_MS, hold_cb, NULL);
         else if (s_down >= 0 && PAGES[s_page][s_down].code == T_I)      // hold i: conj, re, im, arg
           s_hold_timer = app_timer_register(HOLD_MS, hold_i_cb, NULL);
         redraw();
@@ -2062,7 +2116,7 @@ static void touch_handler(const TouchEvent *e, void *ctx) {
           else s_drag = DRAG_PAN;   // nothing to do
         } else if (!s_sheet_open) {
           s_pressed = -1;
-          if (!vertical && s_ty0 < PANEL_H && s_xmax > 0 &&
+          if (!vertical && s_ty0 < PANEL_Y + PANEL_H && s_xmax > 0 &&
               (s_calc.mode == MODE_EDIT || s_calc.mode == MODE_EQ2)) {   // a long line: slide it along
             s_drag = DRAG_XSCROLL;
             s_xs0 = s_xscroll;
@@ -2171,7 +2225,7 @@ static void touch_handler(const TouchEvent *e, void *ctx) {
             }
 #endif
           } else if (s_sheet_open) sheet_close();
-          else if (s_down < 0 && y < PANEL_H && s_calc.cur != CALC_CUR_END) s_calc.cur = CALC_CUR_END;   // tap the display: cursor off
+          else if (s_down < 0 && y < PANEL_Y + PANEL_H && s_calc.cur != CALC_CUR_END) s_calc.cur = CALC_CUR_END;   // tap the display: cursor off
           else if (hit_test(x, y) == s_down) { press_slot(s_down); return; }
           break;
         case DRAG_PAGE:
